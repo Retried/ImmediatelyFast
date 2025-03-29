@@ -23,11 +23,12 @@ import net.minecraft.client.gui.DrawableHelper;
 import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.math.ColorHelper;
 import net.minecraft.util.math.Matrix4f;
+import net.minecraft.util.math.MathHelper;
 import net.raphimc.immediatelyfast.feature.batching.BatchingBuffers;
 import net.raphimc.immediatelyfast.feature.batching.BatchingRenderLayers;
 import net.raphimc.immediatelyfast.feature.batching.BlendFuncDepthFuncState;
+import net.raphimc.immediatelyfast.feature.batching.ShaderColorUtil;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -55,9 +56,7 @@ public abstract class MixinDrawableHelper {
                 y2 = y1 ^ y2;
                 y1 = y1 ^ y2;
             }
-            final float[] shaderColor = RenderSystem.getShaderColor();
-            final int argb = (int) (shaderColor[3] * 255) << 24 | (int) (shaderColor[0] * 255) << 16 | (int) (shaderColor[1] * 255) << 8 | (int) (shaderColor[2] * 255);
-            color = ColorHelper.Argb.mixColor(color, argb);
+            color = ShaderColorUtil.mixWithShaderColor(color);
 
             RenderSystem.enableBlend();
             final VertexConsumer vertexConsumer = BatchingBuffers.FILL_CONSUMER.getBuffer(BatchingRenderLayers.FILLED_QUAD.apply(BlendFuncDepthFuncState.current()));
@@ -73,10 +72,8 @@ public abstract class MixinDrawableHelper {
     private static void fillIntoBuffer(MatrixStack matrices, int startX, int startY, int endX, int endY, int colorStart, int colorEnd, int z, CallbackInfo ci) {
         if (BatchingBuffers.FILL_CONSUMER != null) {
             ci.cancel();
-            final float[] shaderColor = RenderSystem.getShaderColor();
-            final int argb = (int) (shaderColor[3] * 255) << 24 | (int) (shaderColor[0] * 255) << 16 | (int) (shaderColor[1] * 255) << 8 | (int) (shaderColor[2] * 255);
-            colorStart = ColorHelper.Argb.mixColor(colorStart, argb);
-            colorEnd = ColorHelper.Argb.mixColor(colorEnd, argb);
+            colorStart = ShaderColorUtil.mixWithShaderColor(colorStart);
+            colorEnd = ShaderColorUtil.mixWithShaderColor(colorEnd);
             RenderSystem.enableBlend();
             final VertexConsumer vertexConsumer = BatchingBuffers.FILL_CONSUMER.getBuffer(BatchingRenderLayers.FILLED_QUAD.apply(BlendFuncDepthFuncState.current()));
             fillGradient(matrices.peek().getPositionMatrix(), Objects.cast(vertexConsumer, BufferBuilder.class), startX, startY, endX, endY, z, colorStart, colorEnd);
@@ -89,10 +86,10 @@ public abstract class MixinDrawableHelper {
         if (BatchingBuffers.TEXTURE_CONSUMER != null) {
             ci.cancel();
             final float[] shaderColor = RenderSystem.getShaderColor();
-            final int r = (int) (shaderColor[0] * 255);
-            final int g = (int) (shaderColor[1] * 255);
-            final int b = (int) (shaderColor[2] * 255);
-            final int a = (int) (shaderColor[3] * 255);
+            final int r = MathHelper.clamp((int) (shaderColor[0] * 255), 0, 255);
+            final int g = MathHelper.clamp((int) (shaderColor[1] * 255), 0, 255);
+            final int b = MathHelper.clamp((int) (shaderColor[2] * 255), 0, 255);
+            final int a = MathHelper.clamp((int) (shaderColor[3] * 255), 0, 255);
             final VertexConsumer vertexConsumer = BatchingBuffers.TEXTURE_CONSUMER.getBuffer(BatchingRenderLayers.COLORED_TEXTURE.apply(RenderSystem.getShaderTexture(0), BlendFuncDepthFuncState.current()));
             vertexConsumer.vertex(matrix, x0, y1, z).texture(u0, v1).color(r, g, b, a).next();
             vertexConsumer.vertex(matrix, x1, y1, z).texture(u1, v1).color(r, g, b, a).next();

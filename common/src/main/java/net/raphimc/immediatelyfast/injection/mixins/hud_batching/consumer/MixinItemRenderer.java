@@ -26,10 +26,10 @@ import net.minecraft.client.render.model.BakedModel;
 import net.minecraft.client.render.model.json.ModelTransformation;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.math.ColorHelper;
 import net.raphimc.immediatelyfast.feature.batching.BatchingBuffers;
 import net.raphimc.immediatelyfast.feature.batching.BatchingRenderLayers;
 import net.raphimc.immediatelyfast.feature.batching.BlendFuncDepthFuncState;
+import net.raphimc.immediatelyfast.feature.batching.ShaderColorUtil;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -62,9 +62,7 @@ public abstract class MixinItemRenderer {
         if (BatchingBuffers.ITEM_OVERLAY_CONSUMER != null) {
             ci.cancel();
             int color = alpha << 24 | red << 16 | green << 8 | blue;
-            final float[] shaderColor = RenderSystem.getShaderColor();
-            final int argb = (int) (shaderColor[3] * 255) << 24 | (int) (shaderColor[0] * 255) << 16 | (int) (shaderColor[1] * 255) << 8 | (int) (shaderColor[2] * 255);
-            color = ColorHelper.Argb.mixColor(color, argb);
+            color = ShaderColorUtil.mixWithShaderColor(color);
             final VertexConsumer vertexConsumer = BatchingBuffers.ITEM_OVERLAY_CONSUMER.getBuffer(BatchingRenderLayers.FILLED_QUAD.apply(BlendFuncDepthFuncState.current()));
             vertexConsumer.vertex(x, y, 0F).color(color).next();
             vertexConsumer.vertex(x, y + height, 0F).color(color).next();
