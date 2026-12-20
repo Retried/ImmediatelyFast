@@ -1,3 +1,15 @@
-* This is the last release for Minecraft 1.19-1.19.2. Minecraft 1.19-1.19.2 support is now discontinued
-* Made horse armor layering fix compatible with modded horse armor
-* Changed the versioning of ImmediatelyFast. The minor version is now incremented with every Minecraft update. The patch version is incremented with every ImmediatelyFast release. This aims to group all releases for a specific Minecraft version together. It also allows for more frequent releases because I can do a release for a single Minecraft version instead having to accumulate enough changes to justify a release for all supported versions.
+* Backported fixes and improvements from ImmediatelyFast 1.5.0 - 1.5.6 (Minecraft 1.20.x) to Minecraft 1.19-1.19.2
+* Targeting Forge 43.3.8 (compatible with Valhelsia 5)
+* Resource packs with modified core shaders can now declare compatible features (`immediatelyfast.compatible_features` in pack.mcmeta)
+* Fixed core shader incompatibility detection logic bug
+* Clamp out of bounds shader color in HUD batching
+* Fixed font atlas resizing state inconsistency
+* Improved compatibility with mods which don't render into the batching buffer while batching
+* Fixed potential performance issue with Iris/Oculus
+* Fixed villager type, profession and profession level layer render order
+* Fixed Cataclysm Phantom Halberds render order
+* Fixed rendering issues with Ars Nouveau
+* Disabled HUD batching when Draconic Evolution or Multiblocked2 is loaded
+* Don't use fast buffer upload for static buffers (fixes OpenGL performance warning on AMD GPUs)
+* Fixed config file handle leak
+* Fixed exception when closing unused buffers
