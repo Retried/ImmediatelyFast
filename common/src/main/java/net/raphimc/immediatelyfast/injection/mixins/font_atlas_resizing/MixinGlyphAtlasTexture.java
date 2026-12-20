@@ -18,7 +18,7 @@
 package net.raphimc.immediatelyfast.injection.mixins.font_atlas_resizing;
 
 import net.minecraft.client.font.GlyphAtlasTexture;
-import net.minecraft.client.font.TextRenderLayerSet;
+import net.minecraft.util.Identifier;
 import net.raphimc.immediatelyfast.ImmediatelyFast;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -40,7 +40,7 @@ public abstract class MixinGlyphAtlasTexture {
     private boolean immediatelyFast$shouldResizeFontAtlas;
 
     @ModifyVariable(method = "<init>", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/texture/AbstractTexture;<init>()V", shift = At.Shift.AFTER), argsOnly = true)
-    private TextRenderLayerSet checkFontAtlasResizing(TextRenderLayerSet value) {
+    private Identifier checkFontAtlasResizing(Identifier value) {
         this.immediatelyFast$shouldResizeFontAtlas = ImmediatelyFast.runtimeConfig.font_atlas_resizing;
         return value;
     }
