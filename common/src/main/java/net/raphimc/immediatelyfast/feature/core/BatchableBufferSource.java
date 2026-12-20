@@ -18,10 +18,7 @@
 package net.raphimc.immediatelyfast.feature.core;
 
 import com.google.common.collect.ImmutableMap;
-import it.unimi.dsi.fastutil.objects.Reference2ObjectLinkedOpenHashMap;
-import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
-import it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet;
-import it.unimi.dsi.fastutil.objects.ReferenceSet;
+import it.unimi.dsi.fastutil.objects.*;
 import net.minecraft.client.render.BufferBuilder;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.VertexConsumer;
@@ -41,8 +38,8 @@ public class BatchableBufferSource extends VertexConsumerProvider.Immediate impl
      */
     private final static BufferBuilder FALLBACK_BUFFER = new BufferBuilder(0);
 
-    protected final Reference2ObjectMap<RenderLayer, ReferenceSet<BufferBuilder>> fallbackBuffers = new Reference2ObjectLinkedOpenHashMap<>();
-    protected final ReferenceSet<RenderLayer> activeLayers = new ReferenceLinkedOpenHashSet<>();
+    protected final Map<RenderLayer, ReferenceSet<BufferBuilder>> fallbackBuffers = IrisCompat.IRIS_LOADED ? new Object2ObjectLinkedOpenHashMap<>() : new Reference2ObjectLinkedOpenHashMap<>();
+    protected final Set<RenderLayer> activeLayers = IrisCompat.IRIS_LOADED ? new ObjectLinkedOpenHashSet<>() : new ReferenceLinkedOpenHashSet<>();
 
     protected boolean drawFallbackLayersFirst = false;
 
@@ -154,7 +151,10 @@ public class BatchableBufferSource extends VertexConsumerProvider.Immediate impl
 
         for (RenderLayer layer : this.activeLayers) {
             for (BufferBuilder bufferBuilder : this.getBufferBuilder(layer)) {
-                bufferBuilder.end().release();
+                final BufferBuilder.BuiltBuffer builtBuffer = bufferBuilder.endNullable();
+                if (builtBuffer != null) {
+                    builtBuffer.release();
+                }
             }
         }
 
@@ -196,6 +196,8 @@ public class BatchableBufferSource extends VertexConsumerProvider.Immediate impl
 
     protected int getLayerOrder(final RenderLayer layer) {
         if (layer == null) return Integer.MAX_VALUE;
+
+        int order = 0;
         if (layer instanceof RenderLayer.MultiPhase multiPhase) {
             final Identifier textureId = multiPhase.getPhases().texture.getId().orElse(null);
             if (textureId != null) {
@@ -208,12 +210,30 @@ public class BatchableBufferSource extends VertexConsumerProvider.Immediate impl
                     } else {
                         return 1;
                     }
-                } else if (layer.name.startsWith("text")) {
+                } else if (textureId.getPath().startsWith("textures/entity/villager/")) {
+                    final String villagerTexturePath = textureId.getPath().substring("textures/entity/villager/".length());
+                    if (villagerTexturePath.startsWith("type/")) {
+                        return 2;
+                    } else if (villagerTexturePath.startsWith("profession/")) {
+                        return 3;
+                    } else if (villagerTexturePath.startsWith("profession_level/")) {
+                        return 4;
+                    } else {
+                        return 1;
+                    }
+                } else if (layer.name.startsWith("text") || layer.name.startsWith("neoforge_text") || layer.name.startsWith("forge_text")) {
                     // Draws vanilla text over custom font layers
                     // Fixes https://github.com/RaphiMC/ImmediatelyFast/issues/81, https://github.com/RaphiMC/ImmediatelyFast/issues/287, https://github.com/RaphiMC/ImmediatelyFast/issues/288
                     if (textureId.getNamespace().equals("minecraft")) {
-                        return 2;
+                        order = 2;
                     } else {
+                        order = 1;
+                    }
+                } else if (textureId.getNamespace().equals("cataclysm")) { // https://github.com/RaphiMC/ImmediatelyFast/issues/371
+                    // Appears to be fixed in 3.00+
+                    if (textureId.getPath().equals("textures/entity/maledictus/phantom_halberd.png")) {
+                        return 2;
+                    } else if (textureId.getPath().equals("textures/entity/maledictus/phantom_halberd_discard.png")) {
                         return 1;
                     }
                 }
@@ -221,9 +241,9 @@ public class BatchableBufferSource extends VertexConsumerProvider.Immediate impl
         }
 
         if (!layer.translucent) {
-            return Integer.MIN_VALUE;
+            return order;
         } else {
-            return Integer.MAX_VALUE - 1;
+            return 100_000_000 + order;
         }
     }
 

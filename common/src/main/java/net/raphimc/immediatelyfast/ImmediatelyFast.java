@@ -27,18 +27,14 @@ import net.raphimc.immediatelyfastapi.ImmediatelyFastApi;
 import org.lwjgl.opengl.GL11C;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import sun.misc.Unsafe;
 
-import java.io.File;
-import java.io.FileReader;
-import java.lang.reflect.Field;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Objects;
 
 public class ImmediatelyFast {
 
     public static final Logger LOGGER = LoggerFactory.getLogger("ImmediatelyFast");
-    public static final Unsafe UNSAFE = getUnsafe();
     public static String VERSION;
     public static ImmediatelyFastConfig config;
     public static ImmediatelyFastRuntimeConfig runtimeConfig;
@@ -49,9 +45,19 @@ public class ImmediatelyFast {
         ImmediatelyFast.loadConfig();
 
         if (!config.debug_only_and_not_recommended_disable_mod_conflict_handling) {
-            if (config.hud_batching && PlatformCode.getModVersion("slight-gui-modifications").isPresent()) {
-                LOGGER.warn("Slight GUI Modifications detected. Force disabling HUD Batching optimization.");
-                config.hud_batching = false;
+            if (config.hud_batching) {
+                if (PlatformCode.getModVersion("slight-gui-modifications").isPresent()) {
+                    LOGGER.warn("Slight GUI Modifications detected. Force disabling HUD Batching optimization.");
+                    config.hud_batching = false;
+                } else if (PlatformCode.getModVersion("mbd2").isPresent()) {
+                    // https://github.com/Low-Drag-MC/Multiblocked2/issues/80
+                    LOGGER.warn("Multiblocked2 mod detected. Force disabling HUD Batching optimization.");
+                    config.hud_batching = false;
+                } else if (PlatformCode.getModVersion("draconicevolution").isPresent()) {
+                    // https://github.com/Draconic-Inc/Draconic-Evolution/issues/1868
+                    LOGGER.warn("Draconic Evolution mod detected. Force disabling HUD Batching optimization.");
+                    config.hud_batching = false;
+                }
             }
         }
 
@@ -106,10 +112,10 @@ public class ImmediatelyFast {
     }
 
     public static void loadConfig() {
-        final File configFile = PlatformCode.getConfigDirectory().resolve("immediatelyfast.json").toFile();
-        if (configFile.exists()) {
+        final Path configFile = PlatformCode.getConfigDirectory().resolve("immediatelyfast.json");
+        if (Files.isRegularFile(configFile)) {
             try {
-                config = new Gson().fromJson(new FileReader(configFile), ImmediatelyFastConfig.class);
+                config = new Gson().fromJson(Files.readString(configFile), ImmediatelyFastConfig.class);
             } catch (Throwable e) {
                 LOGGER.error("Failed to load ImmediatelyFast config. Resetting it.", e);
             }
@@ -118,7 +124,7 @@ public class ImmediatelyFast {
             config = new ImmediatelyFastConfig();
         }
         try {
-            Files.writeString(configFile.toPath(), new GsonBuilder().setPrettyPrinting().create().toJson(config));
+            Files.writeString(configFile, new GsonBuilder().setPrettyPrinting().create().toJson(config));
         } catch (Throwable e) {
             LOGGER.error("Failed to save ImmediatelyFast config.", e);
         }
@@ -126,19 +132,6 @@ public class ImmediatelyFast {
 
     public static void createRuntimeConfig() {
         runtimeConfig = new ImmediatelyFastRuntimeConfig(config);
-    }
-
-    private static Unsafe getUnsafe() {
-        try {
-            for (Field field : Unsafe.class.getDeclaredFields()) {
-                if (field.getType().equals(Unsafe.class)) {
-                    field.setAccessible(true);
-                    return (Unsafe) field.get(null);
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        throw new IllegalStateException("Unable to get Unsafe instance");
     }
 
 }

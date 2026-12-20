@@ -66,4 +66,11 @@ public abstract class MixinInGameHud {
         }
     }
 
+    @Inject(method = "renderHotbar", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/hud/InGameHud;setZOffset(I)V", ordinal = 1))
+    private void renderTextureBeforeItems(CallbackInfo ci) {
+        if (ImmediatelyFast.runtimeConfig.hud_batching) {
+            BatchingBuffers.forceDrawBuffers();
+        }
+    }
+
 }

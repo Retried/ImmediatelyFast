@@ -24,9 +24,11 @@ import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.Shader;
 import net.minecraft.resource.Resource;
 import net.minecraft.resource.ResourceManager;
+import net.minecraft.resource.ResourcePack;
 import net.minecraft.util.Identifier;
 import net.raphimc.immediatelyfast.ImmediatelyFast;
 import net.raphimc.immediatelyfast.compat.CoreShaderBlacklist;
+import net.raphimc.immediatelyfast.feature.core.ImmediatelyFastResourcePackMetadata;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -35,10 +37,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.io.IOException;
+import java.util.*;
 
 @Mixin(GameRenderer.class)
 public abstract class MixinGameRenderer {
@@ -53,42 +53,70 @@ public abstract class MixinGameRenderer {
 
     @Inject(method = "loadShaders", at = @At("RETURN"))
     private void checkForCoreShaderModifications(ResourceManager manager, CallbackInfo ci) {
-        boolean modified = false;
-        for (Map.Entry<String, Shader> shaderProgramEntry : this.shaders.entrySet()) {
-            if (!CoreShaderBlacklist.isBlacklisted(shaderProgramEntry.getKey())) continue;
-
-            final Identifier vertexShaderIdentifier = new Identifier("shaders/core/" + shaderProgramEntry.getValue().getVertexShader().getName() + ".vsh");
-            final Resource vertexShaderResource = manager.getResource(vertexShaderIdentifier).orElse(null);
-            if (vertexShaderResource != null && !Objects.equals(vertexShaderResource.getResourcePackName(), this.client.getResourcePackProvider().getPack().getName())) {
-                modified = true;
-                break;
-            }
-            final Identifier fragmentShaderIdentifier = new Identifier("shaders/core/" + shaderProgramEntry.getValue().getFragmentShader().getName() + ".fsh");
-            final Resource fragmentShaderResource = manager.getResource(fragmentShaderIdentifier).orElse(null);
-            if (fragmentShaderResource != null && !Objects.equals(fragmentShaderResource.getResourcePackName(), this.client.getResourcePackProvider().getPack().getName())) {
-                modified = true;
-                break;
-            }
+        if (ImmediatelyFast.config.experimental_disable_resource_pack_conflict_handling) {
+            return;
         }
 
-        if (modified && !ImmediatelyFast.config.experimental_disable_resource_pack_conflict_handling) {
-            ImmediatelyFast.LOGGER.warn("Core shader modifications detected. Temporarily disabling some parts of ImmediatelyFast.");
-            if (ImmediatelyFast.runtimeConfig.font_atlas_resizing) {
-                ImmediatelyFast.runtimeConfig.font_atlas_resizing = false;
-                this.immediatelyFast$reloadFontStorages();
-            }
+        String resourcePackWhichBreaksFontAtlasResizing = null;
+        String resourcePackWhichBreaksHudBatching = null;
+        try {
+            final String defaultResourcePackName = this.client.getResourcePackProvider().getPack().getName();
+            final Set<String> breakingResourcePackNames = new HashSet<>();
+            for (Map.Entry<String, Shader> shaderProgramEntry : this.shaders.entrySet()) {
+                if (!CoreShaderBlacklist.isBlacklisted(shaderProgramEntry.getKey())) continue;
 
-            ImmediatelyFast.runtimeConfig.hud_batching = false;
-            ImmediatelyFast.runtimeConfig.universal_batching_text = false;
-        } else {
-            if (!ImmediatelyFast.runtimeConfig.font_atlas_resizing && ImmediatelyFast.config.font_atlas_resizing) {
+                final Identifier vertexShaderIdentifier = new Identifier("shaders/core/" + shaderProgramEntry.getValue().getVertexShader().getName() + ".vsh");
+                final String vertexShaderResourcePackName = manager.getResource(vertexShaderIdentifier).map(Resource::getResourcePackName).orElse(null);
+                if (vertexShaderResourcePackName != null && !vertexShaderResourcePackName.equals(defaultResourcePackName)) {
+                    breakingResourcePackNames.add(vertexShaderResourcePackName);
+                }
+                final Identifier fragmentShaderIdentifier = new Identifier("shaders/core/" + shaderProgramEntry.getValue().getFragmentShader().getName() + ".fsh");
+                final String fragmentShaderResourcePackName = manager.getResource(fragmentShaderIdentifier).map(Resource::getResourcePackName).orElse(null);
+                if (fragmentShaderResourcePackName != null && !fragmentShaderResourcePackName.equals(defaultResourcePackName)) {
+                    breakingResourcePackNames.add(fragmentShaderResourcePackName);
+                }
+            }
+            final List<ResourcePack> resourcePacks = manager.streamResourcePacks().toList();
+            for (String resourcePackName : breakingResourcePackNames) {
+                final ResourcePack resourcePack = resourcePacks.stream().filter(pack -> pack.getName().equals(resourcePackName)).findFirst().orElse(null);
+                ImmediatelyFastResourcePackMetadata metadata = resourcePack != null ? resourcePack.parseMetadata(ImmediatelyFastResourcePackMetadata.SERIALIZER) : null;
+                if (metadata == null) {
+                    metadata = ImmediatelyFastResourcePackMetadata.DEFAULT;
+                }
+                if (!metadata.compatibleFeatures().contains("font_atlas_resizing")) {
+                    resourcePackWhichBreaksFontAtlasResizing = resourcePackName;
+                }
+                if (!metadata.compatibleFeatures().contains("hud_batching")) {
+                    resourcePackWhichBreaksHudBatching = resourcePackName;
+                }
+            }
+        } catch (IOException e) {
+            ImmediatelyFast.LOGGER.error("Failed to check for core shader modifications", e);
+        }
+
+        if (ImmediatelyFast.config.font_atlas_resizing) {
+            if (resourcePackWhichBreaksFontAtlasResizing != null) {
+                ImmediatelyFast.LOGGER.warn("Resource pack " + resourcePackWhichBreaksFontAtlasResizing + " is not compatible with font atlas resizing. Temporarily disabling font atlas resizing.");
+                if (ImmediatelyFast.runtimeConfig.font_atlas_resizing) {
+                    ImmediatelyFast.runtimeConfig.font_atlas_resizing = false;
+                    this.immediatelyFast$reloadFontStorages();
+                }
+            } else if (!ImmediatelyFast.runtimeConfig.font_atlas_resizing) {
+                ImmediatelyFast.LOGGER.info("Re-enabling font atlas resizing because no incompatible resource packs are loaded.");
                 ImmediatelyFast.runtimeConfig.font_atlas_resizing = true;
                 this.immediatelyFast$reloadFontStorages();
             }
-
-            ImmediatelyFast.runtimeConfig.hud_batching = ImmediatelyFast.config.hud_batching;
-            ImmediatelyFast.runtimeConfig.universal_batching_text = true;
         }
+        if (ImmediatelyFast.config.hud_batching) {
+            if (resourcePackWhichBreaksHudBatching != null) {
+                ImmediatelyFast.LOGGER.warn("Resource pack " + resourcePackWhichBreaksHudBatching + " is not compatible with HUD batching. Temporarily disabling HUD batching.");
+                ImmediatelyFast.runtimeConfig.hud_batching = false;
+            } else if (!ImmediatelyFast.runtimeConfig.hud_batching) {
+                ImmediatelyFast.LOGGER.info("Re-enabling HUD batching because no incompatible resource packs are loaded.");
+                ImmediatelyFast.runtimeConfig.hud_batching = true;
+            }
+        }
+        ImmediatelyFast.runtimeConfig.universal_batching_text = resourcePackWhichBreaksHudBatching == null;
     }
 
     @Unique
