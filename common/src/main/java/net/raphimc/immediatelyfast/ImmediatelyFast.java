@@ -46,7 +46,10 @@ public class ImmediatelyFast {
 
         if (!config.debug_only_and_not_recommended_disable_mod_conflict_handling) {
             if (config.hud_batching) {
-                if (PlatformCode.getModVersion("mbd2").isPresent()) {
+                if (PlatformCode.getModVersion("slight-gui-modifications").isPresent()) {
+                    LOGGER.warn("Slight GUI Modifications detected. Force disabling HUD Batching optimization.");
+                    config.hud_batching = false;
+                } else if (PlatformCode.getModVersion("mbd2").isPresent()) {
                     // https://github.com/Low-Drag-MC/Multiblocked2/issues/80
                     LOGGER.warn("Multiblocked2 mod detected. Force disabling HUD Batching optimization.");
                     config.hud_batching = false;
