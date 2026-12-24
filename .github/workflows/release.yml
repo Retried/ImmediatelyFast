@@ -117,9 +117,14 @@ jobs:
           fabric="jars/fabric/build/libs/ImmediatelyFast-Fabric-$VERSION+$MINECRAFT.jar"
           forge="jars/forge/build/libs/ImmediatelyFast-Forge-$VERSION+$MINECRAFT.jar"
           { echo "**Changelog**"; cat CHANGELOG.md; } > release-notes.md
+
+          # The tag has to be created separately. GITHUB_TOKEN can't create a release targeting a commit
+          # whose workflow files differ from the default branch. A re-run may find the tag already in place
+          if [[ -z "$(git ls-remote --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$TAG")" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
+          fi
           gh release create "$TAG" "$forge" "$fabric" \
             --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
+            --verify-tag \
             --title "ImmediatelyFast $VERSION ($MINECRAFT)" \
-            --notes-file release-notes.md \
-            --latest=false
+            --notes-file release-notes.md
